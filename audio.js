@@ -81,6 +81,8 @@ export function setupAudio(button, slider) {
     }
     await context.resume();
     if (playing) return;
+    master.gain.cancelScheduledValues(context.currentTime);
+    master.gain.setTargetAtTime(Number(slider.value) * 0.65, context.currentTime, 0.08);
     playing = true;
     nextStepTime = context.currentTime + 0.08;
     scheduler = window.setInterval(tick, 100);
