@@ -144,6 +144,58 @@ export function createScene(canvas) {
         blending: THREE.AdditiveBlending, depthWrite: false }));
     lens.rotation.x = Math.PI / 2;
     group.add(lens);
+
+    // Полярные релятивистские джеты — два световых выброса над и под диском
+    const jets = [];
+    [1, -1].forEach((direction, j) => {
+      const jetMaterial = new THREE.MeshBasicMaterial({
+        color: j ? 0x6b8dff : 0xb49aff, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      });
+      const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.13, 1.65, 12, 1, true), jetMaterial);
+      jet.position.y = direction * 1.18;
+      jet.rotation.x = direction < 0 ? Math.PI : 0;
+      group.add(jet);
+      jets.push(jet);
+    });
+
+    // Световые дуги вокруг горизонта событий — визуальная иллюзия линзирования
+    const lensingArcs = [];
+    [1.34, 1.48].forEach((radius, j) => {
+      const arcMaterial = new THREE.MeshBasicMaterial({
+        color: j ? 0x5f9dff : 0xc19aff, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      });
+      const arc = new THREE.Mesh(new THREE.TorusGeometry(radius, j ? 0.012 : 0.022, 6, 128), arcMaterial);
+      arc.rotation.x = Math.PI / 2 + (j ? 0.22 : -0.14);
+      arc.rotation.z = j * 0.35;
+      group.add(arc);
+      lensingArcs.push(arc);
+    });
+
+    // Поток раскалённой материи, закручивающийся к горизонту событий
+    const flowCount = low ? 48 : 96;
+    const flowPositions = new Float32Array(flowCount * 3);
+    const flowAngles = new Float32Array(flowCount);
+    const flowRadii = new Float32Array(flowCount);
+    const flowHeights = new Float32Array(flowCount);
+    for (let p = 0; p < flowCount; p++) {
+      flowAngles[p] = Math.random() * Math.PI * 2;
+      flowRadii[p] = 0.68 + Math.random() * 0.58;
+      flowHeights[p] = (Math.random() - 0.5) * 0.12;
+      flowPositions[p * 3] = Math.cos(flowAngles[p]) * flowRadii[p];
+      flowPositions[p * 3 + 1] = flowHeights[p];
+      flowPositions[p * 3 + 2] = Math.sin(flowAngles[p]) * flowRadii[p];
+    }
+    const flowGeometry = new THREE.BufferGeometry();
+    flowGeometry.setAttribute('position', new THREE.BufferAttribute(flowPositions, 3));
+    const flowMaterial = new THREE.PointsMaterial({
+      color: tint, size: low ? 0.035 : 0.045, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    const matterFlow = new THREE.Points(flowGeometry, flowMaterial);
+    group.add(matterFlow);
+
     const glowCanvas = document.createElement('canvas');
     glowCanvas.width = glowCanvas.height = 128;
     const ctx = glowCanvas.getContext('2d');
@@ -157,7 +209,7 @@ export function createScene(canvas) {
     aura.scale.set(4.8, 4.8, 1);
     group.add(aura);
     awakeningGroup.add(group);
-    blackHoles.push({ group, diskMaterials, lens, aura });
+    blackHoles.push({ group, diskMaterials, lens, aura, jets, lensingArcs, matterFlow, flowAngles, flowRadii, flowHeights });
   }
   createBlackHole(new THREE.Vector3(-8.1, 1.05, -4.2), 1.05, 0x9a6cff);
   createBlackHole(new THREE.Vector3(8.0, -0.9, -3.8), 0.68, 0x55baff);
@@ -326,6 +378,24 @@ export function createScene(canvas) {
       });
       hole.lens.material.opacity = awakeningMix * (0.32 + 0.12 * Math.sin(time * 2 + i));
       hole.aura.material.opacity = awakeningMix * 0.9;
+      hole.jets.forEach((jet, j) => {
+        jet.material.opacity = awakeningMix * (0.24 + 0.12 * Math.sin(time * 2.1 + j + i));
+        jet.scale.x = jet.scale.z = 0.82 + 0.12 * Math.sin(time * 1.8 + j);
+      });
+      hole.lensingArcs.forEach((arc, j) => {
+        arc.material.opacity = awakeningMix * (0.28 + 0.16 * Math.sin(time * 1.5 + j + i));
+        arc.rotation.y += dt * (j ? -0.08 : 0.12);
+      });
+      const positions = hole.matterFlow.geometry.attributes.position.array;
+      for (let p = 0; p < hole.flowAngles.length; p++) {
+        const a = hole.flowAngles[p] + time * (1.1 + (1.3 - hole.flowRadii[p]) * 2.2) * (i ? -1 : 1);
+        const r = hole.flowRadii[p];
+        positions[p * 3] = Math.cos(a) * r;
+        positions[p * 3 + 1] = hole.flowHeights[p] + Math.sin(a * 2 + time) * 0.035;
+        positions[p * 3 + 2] = Math.sin(a) * r;
+      }
+      hole.matterFlow.geometry.attributes.position.needsUpdate = true;
+      hole.matterFlow.material.opacity = awakeningMix * 0.88;
     });
     nebulaSprites.forEach((sprite, i) => {
       sprite.material.opacity = awakeningMix * (0.55 + 0.12 * Math.sin(time * 0.35 + i));
