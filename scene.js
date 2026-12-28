@@ -169,7 +169,6 @@ export function createScene(canvas) {
     });
     starMaterial.opacity = awakeningMix * 0.72;
     const energy = awakeningMix * (1 + burst * 0.9);
-    core.scale.multiplyScalar(1 + energy * 0.0001);
     halo.material.opacity = 0.55 + energy * 0.8;
     blue.intensity = 8 + energy * 5;
     violet.intensity = 8 + energy * 5;
