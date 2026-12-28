@@ -32,6 +32,44 @@ export function createScene(canvas) {
   halo.position.y = 0.28;
   scene.add(core, blue, violet, halo);
 
+  // PRIME AWAKENING: орбиты и дальние звёзды, проявляющиеся в особом режиме
+  const awakeningGroup = new THREE.Group();
+  const orbitMaterials = [];
+  [3.55, 4.25, 4.95].forEach((radius, i) => {
+    const material = new THREE.MeshBasicMaterial({
+      color: [0x6688ff, 0xa16bff, 0x7bdcff][i],
+      transparent: true, opacity: 0, blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const orbit = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.009, 6, 180), material);
+    orbit.rotation.x = [0.16, 0.82, 1.38][i];
+    orbit.rotation.y = [0.2, -0.5, 0.7][i];
+    orbit.userData.speed = [0.12, -0.085, 0.055][i];
+    awakeningGroup.add(orbit);
+    orbitMaterials.push(material);
+  });
+  const starCount = low ? 180 : 420;
+  const starPositions = new Float32Array(starCount * 3);
+  for (let i = 0; i < starCount; i++) {
+    const radius = 6 + Math.random() * 10;
+    const angle = Math.random() * Math.PI * 2;
+    starPositions[i * 3] = Math.cos(angle) * radius;
+    starPositions[i * 3 + 1] = (Math.random() - 0.5) * 10;
+    starPositions[i * 3 + 2] = Math.sin(angle) * radius;
+  }
+  const starGeometry = new THREE.BufferGeometry();
+  starGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+  const starMaterial = new THREE.PointsMaterial({
+    color: 0x9daaff, size: low ? 0.035 : 0.045,
+    transparent: true, opacity: 0, depthWrite: false,
+    blending: THREE.AdditiveBlending
+  });
+  const awakeningStars = new THREE.Points(starGeometry, starMaterial);
+  awakeningGroup.add(awakeningStars);
+  scene.add(awakeningGroup);
+  let awakening = false, awakeningMix = 0, charge = 0, burst = 0;
+  let holdStart = 0, holdTimer = 0, charging = false;
+
   // Световая волна, возникающая при нажатии на цветок
   const ripple = new THREE.Mesh(
     new THREE.TorusGeometry(0.42, 0.012, 8, 96),
@@ -64,6 +102,24 @@ export function createScene(canvas) {
     }
   });
   secret?.addEventListener('click', () => secret.classList.remove('show'));
+
+  canvas.addEventListener('pointerdown', () => {
+    holdStart = performance.now();
+    charging = false;
+    holdTimer = window.setTimeout(() => { charging = true; }, 420);
+  });
+  const releaseCharge = () => {
+    window.clearTimeout(holdTimer);
+    if (charging && performance.now() - holdStart >= 420) {
+      burst = 1;
+      rippleTime = 0;
+      ripple.scale.setScalar(0.01);
+      ripple.material.opacity = 1;
+    }
+    charging = false;
+  };
+  canvas.addEventListener('pointerup', releaseCharge);
+  canvas.addEventListener('pointercancel', releaseCharge);
 
   const controls = new OrbitControls(camera, canvas);
   Object.assign(controls, { enableDamping: true, enablePan: false, minDistance: 4, maxDistance: 18,
@@ -103,6 +159,28 @@ export function createScene(canvas) {
     core.scale.setScalar(grow * (1 + Math.sin(time * 1.6) * 0.06));
     core.rotation.y += dt * 0.4;
     halo.scale.setScalar(0.01 + grow * (1.9 + Math.sin(time * 1.6) * 0.15));
+    const targetMix = awakening ? 1 : 0;
+    awakeningMix += (targetMix - awakeningMix) * (1 - Math.exp(-2.2 * dt));
+    awakeningGroup.visible = awakeningMix > 0.005;
+    awakeningGroup.rotation.y += dt * (calm ? 0.025 : 0.12) * awakeningMix;
+    awakeningGroup.rotation.x = Math.sin(time * 0.18) * 0.06 * awakeningMix;
+    orbitMaterials.forEach((material, i) => {
+      material.opacity = awakeningMix * (0.22 + 0.12 * Math.sin(time * 1.4 + i));
+    });
+    starMaterial.opacity = awakeningMix * 0.72;
+    const energy = awakeningMix * (1 + burst * 0.9);
+    core.scale.multiplyScalar(1 + energy * 0.0001);
+    halo.material.opacity = 0.55 + energy * 0.8;
+    blue.intensity = 8 + energy * 5;
+    violet.intensity = 8 + energy * 5;
+    if (burst > 0) burst = Math.max(0, burst - dt * 1.7);
+    if (charging) {
+      charge = Math.min(1, (performance.now() - holdStart) / 1100);
+      core.scale.setScalar(grow * (1 + Math.sin(time * 1.6) * 0.06 + charge * 0.8));
+      halo.scale.setScalar(0.01 + grow * (1.9 + charge * 1.8));
+    } else {
+      charge = Math.max(0, charge - dt * 2.5);
+    }
     if (rippleTime < 1.15) {
       rippleTime += dt;
       const wave = rippleTime / 1.15;
@@ -126,6 +204,7 @@ export function createScene(canvas) {
     reset,
     play() { running = true; time = calm ? 14 : 0; },
     replay() { running = true; time = 0; },
+    toggleAwakening() { awakening = !awakening; return awakening; },
     dispose() {
       renderer.setAnimationLoop(null);
       removeEventListener('resize', resize);
