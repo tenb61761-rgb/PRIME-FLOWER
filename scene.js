@@ -106,6 +106,55 @@ export function createScene(canvas) {
   });
   const brightStars = new THREE.Points(brightStarGeometry, brightStarMaterial);
   awakeningGroup.add(brightStars);
+  // Далёкая спиральная галактика из звёздных рукавов
+  const galaxy = new THREE.Group();
+  galaxy.position.set(0, 4.1, -13.5);
+  galaxy.rotation.set(0.32, -0.18, -0.22);
+  const galaxyCount = low ? 720 : 1900;
+  const galaxyPositions = new Float32Array(galaxyCount * 3);
+  const galaxyColors = new Float32Array(galaxyCount * 3);
+  const galaxyArms = 3;
+  for (let i = 0; i < galaxyCount; i++) {
+    const arm = i % galaxyArms;
+    const radius = Math.pow(Math.random(), 0.72) * 5.1;
+    const angle = arm * Math.PI * 2 / galaxyArms + radius * 1.05 + (Math.random() - 0.5) * 0.48;
+    const spread = 0.08 + radius * 0.055;
+    galaxyPositions[i * 3] = Math.cos(angle) * radius + (Math.random() - 0.5) * spread;
+    galaxyPositions[i * 3 + 1] = (Math.random() - 0.5) * (0.12 + radius * 0.035);
+    galaxyPositions[i * 3 + 2] = Math.sin(angle) * radius + (Math.random() - 0.5) * spread;
+    const color = new THREE.Color().setHSL(0.68 + Math.random() * 0.13, 0.78, 0.58 + Math.random() * 0.28);
+    const fade = 0.72 + (1 - radius / 5.1) * 0.28;
+    galaxyColors[i * 3] = color.r * fade;
+    galaxyColors[i * 3 + 1] = color.g * fade;
+    galaxyColors[i * 3 + 2] = color.b * fade;
+  }
+  const galaxyGeometry = new THREE.BufferGeometry();
+  galaxyGeometry.setAttribute('position', new THREE.BufferAttribute(galaxyPositions, 3));
+  galaxyGeometry.setAttribute('color', new THREE.BufferAttribute(galaxyColors, 3));
+  const galaxyMaterial = new THREE.PointsMaterial({
+    size: low ? 0.045 : 0.055, vertexColors: true, transparent: true,
+    opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending
+  });
+  const galaxyStars = new THREE.Points(galaxyGeometry, galaxyMaterial);
+  galaxy.add(galaxyStars);
+  const galaxyCoreCanvas = document.createElement('canvas');
+  galaxyCoreCanvas.width = galaxyCoreCanvas.height = 128;
+  const galaxyCtx = galaxyCoreCanvas.getContext('2d');
+  const galaxyGlow = galaxyCtx.createRadialGradient(64, 64, 1, 64, 64, 64);
+  galaxyGlow.addColorStop(0, 'rgba(245,230,255,.9)');
+  galaxyGlow.addColorStop(0.12, 'rgba(175,145,255,.55)');
+  galaxyGlow.addColorStop(0.42, 'rgba(95,95,255,.18)');
+  galaxyGlow.addColorStop(1, 'rgba(50,35,150,0)');
+  galaxyCtx.fillStyle = galaxyGlow;
+  galaxyCtx.fillRect(0, 0, 128, 128);
+  const galaxyCore = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: new THREE.CanvasTexture(galaxyCoreCanvas), transparent: true,
+    opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false
+  }));
+  galaxyCore.scale.set(3.4, 3.4, 1);
+  galaxy.add(galaxyCore);
+  awakeningGroup.add(galaxy);
+
   scene.add(awakeningGroup);
 
   // Восемь планет вокруг цветка-звезды. Масштабы стилизованы для красивой композиции.
@@ -398,6 +447,10 @@ export function createScene(canvas) {
     starMaterial.opacity = awakeningMix * (0.64 + 0.08 * Math.sin(time * 0.7));
     deepStarMaterial.opacity = awakeningMix * (0.48 + 0.08 * Math.sin(time * 0.43 + 1.7));
     brightStarMaterial.opacity = awakeningMix * (0.62 + 0.22 * Math.sin(time * 1.25));
+    galaxy.rotation.y += dt * (calm ? 0.008 : 0.022) * awakeningMix;
+    galaxy.rotation.z = -0.22 + Math.sin(time * 0.16) * 0.035 * awakeningMix;
+    galaxyMaterial.opacity = awakeningMix * (0.72 + 0.08 * Math.sin(time * 0.8));
+    galaxyCore.material.opacity = awakeningMix * (0.62 + 0.14 * Math.sin(time * 1.1));
     solarSystem.visible = awakeningMix > 0.005;
     solarSystem.rotation.y = time * (calm ? 0.008 : 0.018) * awakeningMix;
     planets.forEach((planet, i) => {
