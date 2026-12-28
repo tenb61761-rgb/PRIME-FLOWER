@@ -15,3 +15,10 @@ label{display:flex;align-items:center;gap:8px}
 input[type=range]{appearance:none;width:100px;height:2px;background:var(--line)}
 input::-webkit-slider-thumb{appearance:none;width:16px;height:16px;border-radius:50%;background:var(--ink)}
 input::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:var(--ink)}
+
+#secret{position:fixed;inset:0;display:grid;place-items:center;padding:24px;background:#020108b8;backdrop-filter:blur(8px);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .5s,visibility .5s;z-index:5;cursor:pointer}
+#secret.show{opacity:1;visibility:visible;pointer-events:auto}
+.secret-card{text-align:center;padding:32px 26px;border:1px solid #8c9bff66;border-radius:22px;background:linear-gradient(145deg,#100c2beF,#050414f2);box-shadow:0 0 55px #594cff35;max-width:420px}
+.secret-star{font-size:34px;color:#b9c5ff;text-shadow:0 0 24px #8b72ff}
+.secret-card p{font-size:clamp(17px,4vw,23px);font-weight:300;line-height:1.7;letter-spacing:.04em}
+.secret-card small{font-size:9px;letter-spacing:.2em;color:#8d9bce}
