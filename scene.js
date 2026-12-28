@@ -116,6 +116,93 @@ export function createScene(canvas) {
   solarSystem.visible = false;
   scene.add(solarSystem);
 
+
+  // Чёрные дыры: тёмные сингулярности с многослойными аккреционными дисками
+  const blackHoles = [];
+  function createBlackHole(position, scale, tint) {
+    const group = new THREE.Group();
+    group.position.copy(position);
+    group.scale.setScalar(scale);
+    group.add(new THREE.Mesh(new THREE.SphereGeometry(0.48, 32, 24),
+      new THREE.MeshBasicMaterial({ color: 0x000008 })));
+    const diskMaterials = [];
+    [
+      { radius: 0.72, tube: 0.105, color: tint, opacity: 0.78 },
+      { radius: 0.91, tube: 0.045, color: 0x8d6bff, opacity: 0.48 },
+      { radius: 1.12, tube: 0.018, color: 0x65baff, opacity: 0.32 }
+    ].forEach((d, i) => {
+      const material = new THREE.MeshBasicMaterial({ color: d.color, transparent: true,
+        opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(d.radius, d.tube, 8, 120), material);
+      ring.rotation.x = Math.PI / 2 + (i - 1) * 0.12;
+      ring.rotation.z = (i - 1) * 0.16;
+      group.add(ring);
+      diskMaterials.push({ material, opacity: d.opacity });
+    });
+    const lens = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.022, 8, 96),
+      new THREE.MeshBasicMaterial({ color: 0xc5b8ff, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false }));
+    lens.rotation.x = Math.PI / 2;
+    group.add(lens);
+    const glowCanvas = document.createElement('canvas');
+    glowCanvas.width = glowCanvas.height = 128;
+    const ctx = glowCanvas.getContext('2d');
+    const glow = ctx.createRadialGradient(64, 64, 8, 64, 64, 64);
+    glow.addColorStop(0, 'rgba(120,90,255,.22)');
+    glow.addColorStop(0.35, 'rgba(65,100,255,.12)');
+    glow.addColorStop(1, 'rgba(20,10,70,0)');
+    ctx.fillStyle = glow; ctx.fillRect(0, 0, 128, 128);
+    const aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(glowCanvas),
+      transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+    aura.scale.set(4.8, 4.8, 1);
+    group.add(aura);
+    awakeningGroup.add(group);
+    blackHoles.push({ group, diskMaterials, lens, aura });
+  }
+  createBlackHole(new THREE.Vector3(-8.1, 1.05, -4.2), 1.05, 0x9a6cff);
+  createBlackHole(new THREE.Vector3(8.0, -0.9, -3.8), 0.68, 0x55baff);
+
+  // Процедурные фиолетово-синие туманности на заднем плане
+  const nebulaSprites = [];
+  [
+    { x: -5.5, y: 2.8, z: -8, color: '105,75,255', size: 8 },
+    { x: 5.8, y: -2.4, z: -9, color: '45,125,255', size: 7 },
+    { x: 0.5, y: 4.5, z: -11, color: '175,65,220', size: 9 }
+  ].forEach(n => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 64);
+    g.addColorStop(0, `rgba(${n.color},.2)`);
+    g.addColorStop(0.38, `rgba(${n.color},.09)`);
+    g.addColorStop(1, `rgba(${n.color},0)`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas),
+      transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+    sprite.position.set(n.x, n.y, n.z);
+    sprite.scale.set(n.size, n.size * 0.72, 1);
+    awakeningGroup.add(sprite);
+    nebulaSprites.push(sprite);
+  });
+
+  // Кометы с короткими светящимися хвостами
+  const comets = [];
+  for (let i = 0; i < 3; i++) {
+    const comet = new THREE.Group();
+    comet.add(new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xd8e7ff })));
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.8, 8),
+      new THREE.MeshBasicMaterial({ color: i === 1 ? 0x9c7bff : 0x75baff,
+        transparent: true, opacity: 0, blending: THREE.AdditiveBlending }));
+    tail.rotation.z = Math.PI / 2;
+    tail.position.x = -0.4;
+    comet.add(tail);
+    comet.userData.phase = i * 2.1;
+    comet.userData.tail = tail;
+    awakeningGroup.add(comet);
+    comets.push(comet);
+  }
+
   let awakening = false, awakeningMix = 0, charge = 0, burst = 0;
   let holdStart = 0, holdTimer = 0, charging = false;
 
@@ -230,6 +317,25 @@ export function createScene(canvas) {
     });
     planetOrbitMaterials.forEach(material => {
       material.opacity = awakeningMix * 0.3;
+    });
+    blackHoles.forEach((hole, i) => {
+      hole.group.rotation.y += dt * (i ? -0.16 : 0.11) * awakeningMix;
+      hole.group.rotation.z = Math.sin(time * 0.32 + i) * 0.08 * awakeningMix;
+      hole.diskMaterials.forEach(({ material, opacity }, j) => {
+        material.opacity = awakeningMix * opacity * (0.82 + 0.18 * Math.sin(time * 1.7 + j + i));
+      });
+      hole.lens.material.opacity = awakeningMix * (0.32 + 0.12 * Math.sin(time * 2 + i));
+      hole.aura.material.opacity = awakeningMix * 0.9;
+    });
+    nebulaSprites.forEach((sprite, i) => {
+      sprite.material.opacity = awakeningMix * (0.55 + 0.12 * Math.sin(time * 0.35 + i));
+      sprite.material.rotation = Math.sin(time * 0.12 + i) * 0.12;
+    });
+    comets.forEach((comet, i) => {
+      const phase = (time * (0.12 + i * 0.025) + comet.userData.phase) % 1;
+      comet.position.set(-10 + phase * 20, 3.8 - i * 2.4 + Math.sin(time * 0.8 + i) * 0.5, -6 - i * 1.3);
+      comet.rotation.z = -0.18 + i * 0.12;
+      comet.userData.tail.material.opacity = awakeningMix * 0.7;
     });
     const energy = awakeningMix * (1 + burst * 0.9);
     halo.material.opacity = 0.55 + energy * 0.8;
