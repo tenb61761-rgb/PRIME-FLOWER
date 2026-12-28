@@ -128,4 +128,5 @@ export function setupAudio(button, slider) {
     if (scheduler) window.clearInterval(scheduler);
     if (context && context.state !== 'closed') context.close();
   }, { once: true });
+  return { start, stop, isPlaying: () => playing };
 }
