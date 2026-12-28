@@ -12,6 +12,12 @@ try {
   $('start').onclick = () => { app.play(); $('intro').classList.add('gone'); $('ui').hidden = false; };
   $('replay').onclick = () => app.replay();
   $('home').onclick = () => app.reset();
+  $('awakening').onclick = () => {
+    const active = app.toggleAwakening();
+    $('awakening').setAttribute('aria-pressed', String(active));
+    $('awakening').textContent = active ? 'Вернуться к цветку' : 'PRIME AWAKENING';
+    document.body.classList.toggle('awakening-active', active);
+  };
   import.meta.hot?.dispose(() => app.dispose());
 } catch (e) {
   console.error(e);
