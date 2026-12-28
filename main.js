@@ -1,4 +1,3 @@
-import '../styles/main.css';
 import { createScene } from './scene.js';
 import { setupAudio } from './audio.js';
 
