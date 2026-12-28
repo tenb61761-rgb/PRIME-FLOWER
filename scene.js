@@ -48,24 +48,64 @@ export function createScene(canvas) {
     awakeningGroup.add(orbit);
     orbitMaterials.push(material);
   });
-  const starCount = low ? 180 : 420;
+  const starCount = low ? 650 : 2200;
   const starPositions = new Float32Array(starCount * 3);
   for (let i = 0; i < starCount; i++) {
-    const radius = 6 + Math.random() * 10;
+    const radius = 8 + Math.random() * 20;
     const angle = Math.random() * Math.PI * 2;
     starPositions[i * 3] = Math.cos(angle) * radius;
-    starPositions[i * 3 + 1] = (Math.random() - 0.5) * 10;
+    starPositions[i * 3 + 1] = (Math.random() - 0.5) * 18;
     starPositions[i * 3 + 2] = Math.sin(angle) * radius;
   }
   const starGeometry = new THREE.BufferGeometry();
   starGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
   const starMaterial = new THREE.PointsMaterial({
-    color: 0x9daaff, size: low ? 0.035 : 0.045,
+    color: 0x9daaff, size: low ? 0.028 : 0.038,
     transparent: true, opacity: 0, depthWrite: false,
     blending: THREE.AdditiveBlending
   });
   const awakeningStars = new THREE.Points(starGeometry, starMaterial);
   awakeningGroup.add(awakeningStars);
+
+  // Второй слой: мелкие далёкие звёзды с холодными оттенками
+  const deepStarCount = low ? 420 : 1500;
+  const deepStarPositions = new Float32Array(deepStarCount * 3);
+  for (let i = 0; i < deepStarCount; i++) {
+    const radius = 18 + Math.random() * 24;
+    const angle = Math.random() * Math.PI * 2;
+    deepStarPositions[i * 3] = Math.cos(angle) * radius;
+    deepStarPositions[i * 3 + 1] = (Math.random() - 0.5) * 26;
+    deepStarPositions[i * 3 + 2] = Math.sin(angle) * radius;
+  }
+  const deepStarGeometry = new THREE.BufferGeometry();
+  deepStarGeometry.setAttribute('position', new THREE.BufferAttribute(deepStarPositions, 3));
+  const deepStarMaterial = new THREE.PointsMaterial({
+    color: 0x829dff, size: low ? 0.022 : 0.028,
+    transparent: true, opacity: 0, depthWrite: false,
+    blending: THREE.AdditiveBlending
+  });
+  const deepStars = new THREE.Points(deepStarGeometry, deepStarMaterial);
+  awakeningGroup.add(deepStars);
+
+  // Несколько крупных мерцающих звёзд на переднем и среднем плане
+  const brightStarCount = low ? 18 : 42;
+  const brightStarPositions = new Float32Array(brightStarCount * 3);
+  for (let i = 0; i < brightStarCount; i++) {
+    const radius = 9 + Math.random() * 17;
+    const angle = Math.random() * Math.PI * 2;
+    brightStarPositions[i * 3] = Math.cos(angle) * radius;
+    brightStarPositions[i * 3 + 1] = (Math.random() - 0.5) * 16;
+    brightStarPositions[i * 3 + 2] = Math.sin(angle) * radius;
+  }
+  const brightStarGeometry = new THREE.BufferGeometry();
+  brightStarGeometry.setAttribute('position', new THREE.BufferAttribute(brightStarPositions, 3));
+  const brightStarMaterial = new THREE.PointsMaterial({
+    color: 0xd9e3ff, size: low ? 0.075 : 0.095,
+    transparent: true, opacity: 0, depthWrite: false,
+    blending: THREE.AdditiveBlending
+  });
+  const brightStars = new THREE.Points(brightStarGeometry, brightStarMaterial);
+  awakeningGroup.add(brightStars);
   scene.add(awakeningGroup);
 
   // Восемь планет вокруг цветка-звезды. Масштабы стилизованы для красивой композиции.
@@ -355,7 +395,9 @@ export function createScene(canvas) {
     orbitMaterials.forEach((material, i) => {
       material.opacity = awakeningMix * (0.22 + 0.12 * Math.sin(time * 1.4 + i));
     });
-    starMaterial.opacity = awakeningMix * 0.72;
+    starMaterial.opacity = awakeningMix * (0.64 + 0.08 * Math.sin(time * 0.7));
+    deepStarMaterial.opacity = awakeningMix * (0.48 + 0.08 * Math.sin(time * 0.43 + 1.7));
+    brightStarMaterial.opacity = awakeningMix * (0.62 + 0.22 * Math.sin(time * 1.25));
     solarSystem.visible = awakeningMix > 0.005;
     solarSystem.rotation.y = time * (calm ? 0.008 : 0.018) * awakeningMix;
     planets.forEach((planet, i) => {
