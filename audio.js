@@ -1,5 +1,6 @@
 export async function setupAudio(button, slider) {
-  const url = `${import.meta.env.BASE_URL}assets/music/ambient.mp3`;
+  const base = import.meta.env?.BASE_URL ?? './';
+  const url = `${base}assets/music/ambient.mp3`;
   const off = () => { button.disabled = slider.disabled = true; button.textContent = 'Музыка не найдена'; };
   try {
     const res = await fetch(url, { method: 'HEAD' });
