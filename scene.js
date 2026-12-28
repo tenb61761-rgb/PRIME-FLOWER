@@ -1,0 +1,98 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { createParticles } from './particles.js';
+
+export function createScene(canvas) {
+  const low = matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 4) <= 4;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1.25 : 2));
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x020108);
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+  const flower = createParticles(low);
+  scene.add(flower);
+
+  // Ядро: кристалл, освещённый точечными источниками, и мягкий ореол
+  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 0),
+    new THREE.MeshStandardMaterial({ color: 0xaab4ff, metalness: 0.7, roughness: 0.25, flatShading: true }));
+  core.position.y = 0.28;
+  const blue = new THREE.PointLight(0x3d63ff, 8); blue.position.set(1, 1, 1);
+  const violet = new THREE.PointLight(0x9a4dff, 8); violet.position.set(-1, 0.2, -1);
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d'), grad = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(120,140,255,.55)'); grad.addColorStop(1, 'rgba(60,20,160,0)');
+  x.fillStyle = grad; x.fillRect(0, 0, 128, 128);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, depthWrite: false }));
+  halo.position.y = 0.28;
+  scene.add(core, blue, violet, halo);
+
+  const controls = new OrbitControls(camera, canvas);
+  Object.assign(controls, { enableDamping: true, enablePan: false, minDistance: 4, maxDistance: 18,
+    minPolarAngle: 0.15, maxPolarAngle: 1.75, autoRotateSpeed: 0.5 });
+  const target = new THREE.Vector3(0, 0.7, 0), home = new THREE.Vector3();
+  let returning = false, idle = 9, time = 0;
+  controls.addEventListener('start', () => { returning = false; idle = 0; });
+
+  let composer = null, bloom = null;
+  if (!low) try {
+    composer = new EffectComposer(renderer);
+    bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.65, 0.5, 0.3);
+    composer.addPass(new RenderPass(scene, camera));
+    composer.addPass(bloom); composer.addPass(new OutputPass());
+  } catch (e) { console.warn('Bloom отключён', e); composer = null; }
+
+  function resize() {
+    const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
+    renderer.setSize(w, h, false); composer?.setSize(w, h);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    flower.material.uniforms.uScale.value = h * renderer.getPixelRatio() * 1.2;
+    const d = 9.5 * Math.max(1, 0.95 / camera.aspect);
+    home.set(0, d * 0.55, d * 0.84).add(target);
+  }
+  function reset() { returning = true; idle = 0; }
+  addEventListener('resize', resize);
+  resize(); camera.position.copy(home); controls.target.copy(target); controls.update();
+
+  const clock = new THREE.Clock();
+  let running = false;
+  function frame() {
+    const dt = Math.min(clock.getDelta(), 0.05);
+    if (running) time += dt;
+    idle += dt;
+    flower.material.uniforms.uT.value = time;
+    const grow = THREE.MathUtils.smoothstep(time, 2.5, 4.5);
+    core.scale.setScalar(grow * (1 + Math.sin(time * 1.6) * 0.06));
+    core.rotation.y += dt * 0.4;
+    halo.scale.setScalar(0.01 + grow * (1.9 + Math.sin(time * 1.6) * 0.15));
+    controls.autoRotate = running && !calm && idle > 4;
+    if (returning) {
+      camera.position.lerp(home, 1 - Math.exp(-4 * dt));
+      if (camera.position.distanceTo(home) < 0.02) returning = false;
+    }
+    controls.update(dt);
+    composer ? composer.render(dt) : renderer.render(scene, camera);
+  }
+  const loop = () => { clock.getDelta(); renderer.setAnimationLoop(document.hidden ? null : frame); };
+  document.addEventListener('visibilitychange', loop);
+  canvas.addEventListener('webglcontextlost', e => e.preventDefault());
+  loop();
+
+  return {
+    reset,
+    play() { running = true; time = calm ? 14 : 0; },
+    replay() { running = true; time = 0; },
+    dispose() {
+      renderer.setAnimationLoop(null);
+      removeEventListener('resize', resize);
+      document.removeEventListener('visibilitychange', loop);
+      scene.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); });
+      controls.dispose(); bloom?.dispose(); composer?.dispose(); renderer.dispose();
+    }
+  };
+}
