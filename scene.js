@@ -32,6 +32,39 @@ export function createScene(canvas) {
   halo.position.y = 0.28;
   scene.add(core, blue, violet, halo);
 
+  // Световая волна, возникающая при нажатии на цветок
+  const ripple = new THREE.Mesh(
+    new THREE.TorusGeometry(0.42, 0.012, 8, 96),
+    new THREE.MeshBasicMaterial({ color: 0x8c9bff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })
+  );
+  ripple.position.y = 0.28;
+  ripple.rotation.x = Math.PI / 2;
+  ripple.scale.setScalar(0.01);
+  scene.add(ripple);
+  let rippleTime = 10, lastTap = 0, tapCount = 0;
+  const secret = document.getElementById('secret');
+  const pointer = new THREE.Vector2();
+  canvas.addEventListener('pointermove', e => {
+    const r = canvas.getBoundingClientRect();
+    pointer.set((e.clientX-r.left)/r.width*2-1, -((e.clientY-r.top)/r.height*2-1));
+    blue.position.x = 1 + pointer.x * 0.7;
+    blue.position.y = 1 + pointer.y * 0.5;
+    violet.position.x = -1 + pointer.x * 0.35;
+  });
+  canvas.addEventListener('click', () => {
+    rippleTime = 0;
+    ripple.scale.setScalar(0.01);
+    ripple.material.opacity = 0.9;
+    const now = performance.now();
+    tapCount = now - lastTap < 650 ? tapCount + 1 : 1;
+    lastTap = now;
+    if (tapCount >= 3) {
+      secret?.classList.add('show');
+      tapCount = 0;
+    }
+  });
+  secret?.addEventListener('click', () => secret.classList.remove('show'));
+
   const controls = new OrbitControls(camera, canvas);
   Object.assign(controls, { enableDamping: true, enablePan: false, minDistance: 4, maxDistance: 18,
     minPolarAngle: 0.15, maxPolarAngle: 1.75, autoRotateSpeed: 0.5 });
@@ -70,6 +103,12 @@ export function createScene(canvas) {
     core.scale.setScalar(grow * (1 + Math.sin(time * 1.6) * 0.06));
     core.rotation.y += dt * 0.4;
     halo.scale.setScalar(0.01 + grow * (1.9 + Math.sin(time * 1.6) * 0.15));
+    if (rippleTime < 1.15) {
+      rippleTime += dt;
+      const wave = rippleTime / 1.15;
+      ripple.scale.setScalar(0.01 + wave * 5.5);
+      ripple.material.opacity = (1 - wave) * 0.85;
+    }
     controls.autoRotate = running && !calm && idle > 4;
     if (returning) {
       camera.position.lerp(home, 1 - Math.exp(-4 * dt));
