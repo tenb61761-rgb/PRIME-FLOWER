@@ -67,6 +67,55 @@ export function createScene(canvas) {
   const awakeningStars = new THREE.Points(starGeometry, starMaterial);
   awakeningGroup.add(awakeningStars);
   scene.add(awakeningGroup);
+
+  // Восемь планет вокруг цветка-звезды. Масштабы стилизованы для красивой композиции.
+  const solarSystem = new THREE.Group();
+  const planets = [];
+  const planetData = [
+    { name: 'Mercury', radius: 3.75, size: 0.075, color: 0xb9aaa0, glow: 0x75665e, speed: 0.62, phase: 0.4, tilt: 0.025 },
+    { name: 'Venus',   radius: 4.25, size: 0.13,  color: 0xe8bd78, glow: 0x9a6937, speed: 0.46, phase: 2.1, tilt: 0.045 },
+    { name: 'Earth',   radius: 4.8,  size: 0.14,  color: 0x4c91ff, glow: 0x174aaf, speed: 0.36, phase: 3.5, tilt: 0.065 },
+    { name: 'Mars',    radius: 5.35, size: 0.105, color: 0xd86e4c, glow: 0x87351e, speed: 0.29, phase: 1.3, tilt: 0.035 },
+    { name: 'Jupiter', radius: 5.95, size: 0.27,  color: 0xd8b18b, glow: 0x8b6345, speed: 0.21, phase: 4.6, tilt: 0.055 },
+    { name: 'Saturn',  radius: 6.65, size: 0.22,  color: 0xe3d09a, glow: 0x958052, speed: 0.17, phase: 5.4, tilt: 0.075 },
+    { name: 'Uranus',  radius: 7.25, size: 0.17,  color: 0x82dce7, glow: 0x347e91, speed: 0.13, phase: 2.8, tilt: 0.04 },
+    { name: 'Neptune', radius: 7.85, size: 0.17,  color: 0x527cff, glow: 0x233eaa, speed: 0.105, phase: 0.9, tilt: 0.06 }
+  ];
+  const planetOrbitMaterials = [];
+  planetData.forEach((data, i) => {
+    const orbitMaterial = new THREE.MeshBasicMaterial({
+      color: i % 2 ? 0x7e78ff : 0x5b9dff,
+      transparent: true, opacity: 0, depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const orbitPath = new THREE.Mesh(
+      new THREE.TorusGeometry(data.radius, 0.006, 5, 160), orbitMaterial
+    );
+    orbitPath.rotation.x = Math.PI / 2 + data.tilt;
+    orbitPath.rotation.z = (i - 3.5) * 0.012;
+    solarSystem.add(orbitPath);
+    planetOrbitMaterials.push(orbitMaterial);
+
+    const material = new THREE.MeshStandardMaterial({
+      color: data.color, emissive: data.glow, emissiveIntensity: 0.42,
+      roughness: 0.72, metalness: 0.08
+    });
+    const planet = new THREE.Mesh(new THREE.SphereGeometry(data.size, 20, 16), material);
+    planet.userData.name = data.name;
+    solarSystem.add(planet);
+    if (data.name === 'Saturn') {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(data.size * 1.35, data.size * 2.05, 48),
+        new THREE.MeshBasicMaterial({ color: 0xc9b58b, side: THREE.DoubleSide, transparent: true, opacity: 0.8 })
+      );
+      ring.rotation.x = Math.PI / 2.35;
+      planet.add(ring);
+    }
+    planets.push({ mesh: planet, ...data });
+  });
+  solarSystem.visible = false;
+  scene.add(solarSystem);
+
   let awakening = false, awakeningMix = 0, charge = 0, burst = 0;
   let holdStart = 0, holdTimer = 0, charging = false;
 
@@ -168,6 +217,20 @@ export function createScene(canvas) {
       material.opacity = awakeningMix * (0.22 + 0.12 * Math.sin(time * 1.4 + i));
     });
     starMaterial.opacity = awakeningMix * 0.72;
+    solarSystem.visible = awakeningMix > 0.005;
+    solarSystem.rotation.y = time * (calm ? 0.008 : 0.018) * awakeningMix;
+    planets.forEach((planet, i) => {
+      const angle = planet.phase + time * planet.speed * (calm ? 0.25 : 1);
+      planet.mesh.position.set(
+        Math.cos(angle) * planet.radius,
+        0.28 + Math.sin(angle) * planet.radius * planet.tilt,
+        Math.sin(angle) * planet.radius
+      );
+      planet.mesh.rotation.y += dt * (0.18 + i * 0.025);
+    });
+    planetOrbitMaterials.forEach(material => {
+      material.opacity = awakeningMix * 0.3;
+    });
     const energy = awakeningMix * (1 + burst * 0.9);
     halo.material.opacity = 0.55 + energy * 0.8;
     blue.intensity = 8 + energy * 5;
